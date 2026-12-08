@@ -31,7 +31,11 @@
     font-weight: 600;
     letter-spacing: -0.01em;
   }
-  h1 img { width: 1.25em; height: 1.25em; }
+  .logo { position: relative; width: 1.25em; height: 1.25em; flex-shrink: 0; }
+  .logo img { width: 100%; height: 100%; }
+  .cube, .cube > div { position: absolute; }
+  .cube { left: 50%; top: 50%; transform-style: preserve-3d; }
+  .cube > div { left: 0; top: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   footer {
     padding: 24px;
     text-align: center;
@@ -44,10 +48,105 @@
 </head>
 <body>
 <main>
-  <h1><img src="icon.svg" alt="">Blackbox Creations LLC</h1>
+  <h1><span class="logo" role="img" aria-label="Blackbox Creations logo"><noscript><img src="icon.svg" alt=""></noscript></span>Blackbox Creations LLC</h1>
 </main>
 <footer>
   © 2026 Blackbox Creations LLC · <a href="mailto:hello@blackboxcreations.net">hello@blackboxcreations.net</a>
 </footer>
+<script>
+// The logo: a black cube that rests at one angle and, every 9 seconds, makes a quarter-turn about a
+// random axis. Its six faces are alike, so after each turn it rests looking exactly as before.
+(function () {
+  var PERIOD = 9, MOVE = 1.9, FIRST = 2; // seconds: a turn every PERIOD, each taking MOVE; the first FIRST seconds after load
+
+  function mul(A, B) {
+    var C = [];
+    for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++)
+      C[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j];
+    return C;
+  }
+  function rot(ax, ang) { // rotation by ang about the unit axis ax
+    var x = ax[0], y = ax[1], z = ax[2], c = Math.cos(ang), s = Math.sin(ang), k = 1 - c;
+    return [c + x * x * k, x * y * k - z * s, x * z * k + y * s,
+            y * x * k + z * s, c + y * y * k, y * z * k - x * s,
+            z * x * k - y * s, z * y * k + x * s, c + z * z * k];
+  }
+  function unit(v) { var m = Math.hypot(v[0], v[1], v[2]); return [v[0] / m, v[1] / m, v[2] / m]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function apply(R, v) { return [dot(R.slice(0, 3), v), dot(R.slice(3, 6), v), dot(R.slice(6, 9), v)]; }
+
+  var AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  var REST = mul(rot([1, 0, 0], -0.5), rot([0, 1, 0], 0.68)); // seen from a little above, turned to the left
+  var KEY = unit([-0.6, -0.75, 0.25]), FILL = unit([0.75, 0.15, 0.65]); // CSS axes: x right, y down, z toward the viewer
+  var HALF = unit([KEY[0], KEY[1], KEY[2] + 1]);
+  // n: outward normal; x, y: the face's own axes, for its falloff toward the bottom of the screen.
+  var FACES = [
+    { n: [0, 0, 1], x: [1, 0, 0], y: [0, 1, 0], t: '' },
+    { n: [0, 0, -1], x: [-1, 0, 0], y: [0, 1, 0], t: 'rotateY(180deg) ' },
+    { n: [1, 0, 0], x: [0, 0, -1], y: [0, 1, 0], t: 'rotateY(90deg) ' },
+    { n: [-1, 0, 0], x: [0, 0, 1], y: [0, 1, 0], t: 'rotateY(-90deg) ' },
+    { n: [0, -1, 0], x: [1, 0, 0], y: [0, 0, 1], t: 'rotateX(90deg) ' },
+    { n: [0, 1, 0], x: [1, 0, 0], y: [0, 0, -1], t: 'rotateX(-90deg) ' }
+  ];
+
+  // Turns are picked as they come: each a quarter-turn, either way, about any of the three axes.
+  var turns = [];
+  function turn(i) {
+    while (turns.length <= i) turns.push({ ax: AXES[Math.floor(Math.random() * 3)], a: (Math.random() < 0.5 ? -1 : 1) * Math.PI / 2 });
+    return turns[i];
+  }
+  function ease(s) { return s < 0.5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2; }
+  var settled = [1, 0, 0, 0, 1, 0, 0, 0, 1], settledCount = 0; // the finished turns, composed
+  function orientation(t) {
+    t += PERIOD - MOVE - FIRST; // so turn k moves at the end of its period, the first one FIRST seconds in
+    var k = Math.floor(t / PERIOD);
+    for (; settledCount < k; settledCount++) { var d = turn(settledCount); settled = mul(rot(d.ax, d.a), settled); }
+    var s = Math.max(0, Math.min(1, (t - k * PERIOD - (PERIOD - MOVE)) / MOVE));
+    var c = turn(k);
+    return mul(REST, mul(rot(c.ax, c.a * ease(s)), settled));
+  }
+
+  var slot = document.querySelector('.logo');
+  var cube = document.createElement('div');
+  cube.className = 'cube';
+  var faces = [], cores = [];
+  FACES.forEach(function () { faces.push(cube.appendChild(document.createElement('div'))); });
+  // A dark core a pixel inside, so the hairline gaps the browser leaves where faces meet show dark, not white.
+  FACES.forEach(function () { cores.push(cube.appendChild(document.createElement('div'))); });
+  slot.appendChild(cube);
+
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var last = '';
+  function shade(v) { v = Math.max(0, Math.round(v)); return 'rgb(' + v + ',' + v + ',' + v + ')'; }
+  function draw(now) {
+    requestAnimationFrame(draw);
+    var size = Math.round(slot.getBoundingClientRect().width * 0.72), h = size / 2;
+    var R = orientation(still.matches ? 0 : now / 1000);
+    var key = size + ':' + R.map(function (r) { return r.toFixed(4); }).join(',');
+    if (key === last) return; // at rest: nothing to redraw
+    last = key;
+    slot.style.perspective = Math.round(size * 7.5) + 'px';
+    cube.style.width = cube.style.height = size + 'px';
+    cube.style.margin = -h + 'px 0 0 ' + -h + 'px';
+    cube.style.transform = 'matrix3d(' + [R[0], R[3], R[6], 0, R[1], R[4], R[7], 0, R[2], R[5], R[8], 0, 0, 0, 0, 1].join(',') + ')';
+    FACES.forEach(function (f, i) {
+      var n = apply(R, f.n);
+      var g = 6 + 60 * Math.max(0, dot(n, KEY)) + 8 * Math.max(0, dot(n, FILL)) + 30 * Math.pow(Math.max(0, dot(n, HALF)), 28);
+      var dx = apply(R, f.x)[1], dy = apply(R, f.y)[1]; // how far "down the screen" runs along the face's own axes
+      var amp = 6 * Math.hypot(dx, dy), ang = Math.atan2(dx, -dy) * 180 / Math.PI;
+      var el = faces[i].style;
+      el.width = el.height = size + 'px';
+      el.transform = f.t + 'translateZ(' + h + 'px)';
+      el.background = 'linear-gradient(' + ang.toFixed(1) + 'deg, ' + shade(g + amp) + ', ' + shade(g - amp) + ')';
+      var core = cores[i].style;
+      core.left = core.top = '1px';
+      core.width = core.height = (size - 2) + 'px';
+      core.transform = f.t + 'translateZ(' + (h - 1) + 'px)';
+      core.background = 'rgb(4,4,4)';
+    });
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
 </body>
 </html>
