@@ -109,10 +109,7 @@
   var slot = document.querySelector('.logo');
   var cube = document.createElement('div');
   cube.className = 'cube';
-  var faces = [], cores = [];
-  FACES.forEach(function () { faces.push(cube.appendChild(document.createElement('div'))); });
-  // A dark core a pixel inside, so the hairline gaps the browser leaves where faces meet show dark, not white.
-  FACES.forEach(function () { cores.push(cube.appendChild(document.createElement('div'))); });
+  var faces = FACES.map(function () { return cube.appendChild(document.createElement('div')); });
   slot.appendChild(cube);
 
   var still = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -121,8 +118,13 @@
   function draw(now) {
     requestAnimationFrame(draw);
     var size = Math.round(slot.getBoundingClientRect().width * 0.72), h = size / 2;
+    // Each face reaches one screen pixel past its edges, so neighbouring faces overlap and the browser's
+    // smoothing of each edge can't leave a hairline of page showing between them. One screen pixel at the
+    // current zoom: an overlap in page pixels would show as spikes at the corners when zoomed in.
+    var zoom = window.visualViewport ? window.visualViewport.scale : 1;
+    var bleed = 1 / ((window.devicePixelRatio || 1) * zoom);
     var R = orientation(still.matches ? 0 : now / 1000);
-    var key = size + ':' + R.map(function (r) { return r.toFixed(4); }).join(',');
+    var key = size + ':' + bleed.toFixed(4) + ':' + R.map(function (r) { return r.toFixed(4); }).join(',');
     if (key === last) return; // at rest: nothing to redraw
     last = key;
     slot.style.perspective = Math.round(size * 7.5) + 'px';
@@ -135,14 +137,10 @@
       var dx = apply(R, f.x)[1], dy = apply(R, f.y)[1]; // how far "down the screen" runs along the face's own axes
       var amp = 6 * Math.hypot(dx, dy), ang = Math.atan2(dx, -dy) * 180 / Math.PI;
       var el = faces[i].style;
-      el.width = el.height = size + 'px';
+      el.left = el.top = -bleed + 'px';
+      el.width = el.height = size + 2 * bleed + 'px';
       el.transform = f.t + 'translateZ(' + h + 'px)';
       el.background = 'linear-gradient(' + ang.toFixed(1) + 'deg, ' + shade(g + amp) + ', ' + shade(g - amp) + ')';
-      var core = cores[i].style;
-      core.left = core.top = '1px';
-      core.width = core.height = (size - 2) + 'px';
-      core.transform = f.t + 'translateZ(' + (h - 1) + 'px)';
-      core.background = 'rgb(4,4,4)';
     });
   }
   requestAnimationFrame(draw);
