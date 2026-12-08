@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="5" fill="#000"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="f0" gradientUnits="userSpaceOnUse" gradientTransform="matrix(25.245 -9.44 0.175 28.795 69.83 59.845)" x1="0.4128" y1="-1.2017" x2="-0.4128" y2="1.2017"><stop offset="0" stop-color="#131313"/><stop offset="1" stop-color="#080808"/></linearGradient>
+<linearGradient id="f1" gradientUnits="userSpaceOnUse" gradientTransform="matrix(19.655 11.465 1.365 26.98 26.12 56.005)" x1="-0.5127" y1="-1.207" x2="0.5127" y2="1.207"><stop offset="0" stop-color="#232323"/><stop offset="1" stop-color="#171717"/></linearGradient>
+<linearGradient id="f2" gradientUnits="userSpaceOnUse" gradientTransform="matrix(24.435 -7.82 19.655 11.465 49.19 21.205)" x1="0.8843" y1="-1.0936" x2="-0.8843" y2="1.0936"><stop offset="0" stop-color="#393939"/><stop offset="1" stop-color="#343434"/></linearGradient>
+</defs>
+<polygon points="5.1,17.56 53.97,1.92 94.9,21.61 92.07,76.24 44.76,98.08 7.83,71.52" fill="#0e0e0e"/>
+<polygon points="44.41,40.49 94.9,21.61 92.07,76.24 44.76,98.08" fill="url(#f0)"/>
+<polygon points="5.1,17.56 44.41,40.49 44.76,98.08 7.83,71.52" fill="url(#f1)"/>
+<polygon points="5.1,17.56 53.97,1.92 94.9,21.61 44.41,40.49" fill="url(#f2)"/>
+</svg>

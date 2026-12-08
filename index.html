@@ -31,7 +31,8 @@
     font-weight: 600;
     letter-spacing: -0.01em;
   }
-  h1 img { width: 1.25em; height: 1.25em; }
+  .logo { position: relative; width: 1.25em; height: 1.25em; flex-shrink: 0; }
+  .logo img, .logo svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
   footer {
     padding: 24px;
     text-align: center;
@@ -44,10 +45,134 @@
 </head>
 <body>
 <main>
-  <h1><img src="icon.svg" alt="">Blackbox Creations LLC</h1>
+  <h1><span class="logo" role="img" aria-label="Blackbox Creations logo"><noscript><img src="icon.svg" alt=""></noscript></span>Blackbox Creations LLC</h1>
 </main>
 <footer>
   © 2026 Blackbox Creations LLC · <a href="mailto:hello@blackboxcreations.net">hello@blackboxcreations.net</a>
 </footer>
+<script>
+// The logo: a black cube that rests at one angle and, every 13 seconds, makes a quarter-turn about a
+// random axis. Its six faces are alike, so after each turn it rests looking exactly as before.
+// It is drawn as one SVG each frame (the faces that face the viewer, projected in perspective), so the
+// browser smooths its edges as it does any vector icon, at any zoom.
+(function () {
+  var PERIOD = 13, MOVE = 1.9, FIRST = 2; // seconds: a turn every PERIOD, each taking MOVE; the first FIRST seconds after load
+  var EYE = 15;         // the viewer's distance from the cube's centre, in half-widths of the cube
+  var VIEW = 1 / 0.72;  // half the logo's box, in half-widths of the cube: the cube spans 72% of it
+
+  function mul(A, B) {
+    var C = [];
+    for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++)
+      C[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j];
+    return C;
+  }
+  function rot(ax, ang) { // rotation by ang about the unit axis ax
+    var x = ax[0], y = ax[1], z = ax[2], c = Math.cos(ang), s = Math.sin(ang), k = 1 - c;
+    return [c + x * x * k, x * y * k - z * s, x * z * k + y * s,
+            y * x * k + z * s, c + y * y * k, y * z * k - x * s,
+            z * x * k - y * s, z * y * k + x * s, c + z * z * k];
+  }
+  function unit(v) { var m = Math.hypot(v[0], v[1], v[2]); return [v[0] / m, v[1] / m, v[2] / m]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function apply(R, v) { return [dot(R.slice(0, 3), v), dot(R.slice(3, 6), v), dot(R.slice(6, 9), v)]; }
+
+  var AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  var REST = mul(rot([1, 0, 0], -0.5), rot([0, 1, 0], 0.68)); // seen from a little above, turned to the left
+  var KEY = unit([-0.6, -0.75, 0.25]), FILL = unit([0.75, 0.15, 0.65]); // x right, y down, z toward the viewer
+  var HALF = unit([KEY[0], KEY[1], KEY[2] + 1]);
+  // n: outward normal; x, y: the face's own axes (its falloff runs toward the bottom of the screen)
+  var FACES = [
+    { n: [0, 0, 1], x: [1, 0, 0], y: [0, 1, 0] }, { n: [0, 0, -1], x: [-1, 0, 0], y: [0, 1, 0] },
+    { n: [1, 0, 0], x: [0, 0, -1], y: [0, 1, 0] }, { n: [-1, 0, 0], x: [0, 0, 1], y: [0, 1, 0] },
+    { n: [0, -1, 0], x: [1, 0, 0], y: [0, 0, 1] }, { n: [0, 1, 0], x: [1, 0, 0], y: [0, 0, -1] }
+  ];
+
+  // Turns are picked as they come: each a quarter-turn, either way, about any of the three axes.
+  var turns = [];
+  function turn(i) {
+    while (turns.length <= i) turns.push({ ax: AXES[Math.floor(Math.random() * 3)], a: (Math.random() < 0.5 ? -1 : 1) * Math.PI / 2 });
+    return turns[i];
+  }
+  function ease(s) { return s < 0.5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2; }
+  var settled = [1, 0, 0, 0, 1, 0, 0, 0, 1], settledCount = 0; // the finished turns, composed
+  function orientation(t) {
+    t += PERIOD - MOVE - FIRST; // so turn k moves at the end of its period, the first one FIRST seconds in
+    var k = Math.floor(t / PERIOD);
+    for (; settledCount < k; settledCount++) { var d = turn(settledCount); settled = mul(rot(d.ax, d.a), settled); }
+    var s = Math.max(0, Math.min(1, (t - k * PERIOD - (PERIOD - MOVE)) / MOVE));
+    var c = turn(k);
+    return mul(REST, mul(rot(c.ax, c.a * ease(s)), settled));
+  }
+
+  function project(R, p) { var q = apply(R, p), f = EYE / (EYE - q[2]); return [q[0] * f, q[1] * f]; }
+  function hull(P) { // the convex outline of the points, in order
+    P = P.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    function cross(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+    function chain(Q) {
+      var out = [];
+      Q.forEach(function (p) { while (out.length > 1 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop(); out.push(p); });
+      return out.slice(0, -1);
+    }
+    return chain(P).concat(chain(P.slice().reverse()));
+  }
+  function shade(v) { v = Math.max(0, Math.round(v)); return 'rgb(' + v + ',' + v + ',' + v + ')'; }
+  function pts(P) { return P.map(function (p) { return p[0].toFixed(4) + ',' + p[1].toFixed(4); }).join(' '); }
+
+  // The cube in one SVG: the outline under everything, in the darkest shade showing, so where two faces
+  // meet their smoothed edges blend into black rather than into the page; then up to three faces, each
+  // with its falloff drawn in the face's own coordinates.
+  var NS = 'http://www.w3.org/2000/svg';
+  function make(name, attrs, parent) {
+    var e = document.createElementNS(NS, name);
+    for (var a in attrs) e.setAttribute(a, attrs[a]);
+    return parent.appendChild(e);
+  }
+  var slot = document.querySelector('.logo');
+  var svg = make('svg', { viewBox: [-VIEW, -VIEW, 2 * VIEW, 2 * VIEW].join(' '), 'aria-hidden': 'true' }, slot);
+  var defs = make('defs', {}, svg);
+  var outline = make('polygon', {}, svg);
+  var drawn = [0, 1, 2].map(function (i) {
+    var g = make('linearGradient', { id: 'cube-face-' + i, gradientUnits: 'userSpaceOnUse' }, defs);
+    return { g: g, from: make('stop', { offset: 0 }, g), to: make('stop', { offset: 1 }, g),
+             face: make('polygon', { fill: 'url(#cube-face-' + i + ')' }, svg) };
+  });
+
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var last = '';
+  function draw(now) {
+    requestAnimationFrame(draw);
+    var R = orientation(still.matches ? 0 : now / 1000);
+    var key = R.map(function (r) { return r.toFixed(5); }).join(',');
+    if (key === last) return; // at rest: nothing to redraw
+    last = key;
+    var corners = [], darkest = 255, i = 0;
+    FACES.forEach(function (f) {
+      var n = apply(R, f.n);
+      if (n[2] * EYE <= 1) return; // turned away from the viewer (or edge-on)
+      var g = 6 + 60 * Math.max(0, dot(n, KEY)) + 8 * Math.max(0, dot(n, FILL)) + 30 * Math.pow(Math.max(0, dot(n, HALF)), 28);
+      function at(u, v) { return project(R, [0, 1, 2].map(function (j) { return f.n[j] + f.x[j] * u + f.y[j] * v; })); }
+      var a = at(-1, -1), b = at(1, -1), c = at(1, 1), d = at(-1, 1);
+      // the falloff: lighter to darker toward the bottom of the screen, along the face's own axes
+      var dx = apply(R, f.x)[1], dy = apply(R, f.y)[1], amp = 6 * Math.hypot(dx, dy);
+      var len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, reach = Math.abs(ux) + Math.abs(uy);
+      var o = drawn[i++];
+      o.g.setAttribute('gradientTransform', 'matrix(' + [(b[0] - a[0]) / 2, (b[1] - a[1]) / 2, (d[0] - a[0]) / 2, (d[1] - a[1]) / 2,
+        (b[0] + d[0]) / 2, (b[1] + d[1]) / 2].map(function (v) { return v.toFixed(5); }).join(' ') + ')');
+      o.g.setAttribute('x1', (-ux * reach).toFixed(4)); o.g.setAttribute('y1', (-uy * reach).toFixed(4));
+      o.g.setAttribute('x2', (ux * reach).toFixed(4)); o.g.setAttribute('y2', (uy * reach).toFixed(4));
+      o.from.setAttribute('stop-color', shade(g + amp));
+      o.to.setAttribute('stop-color', shade(g - amp));
+      o.face.setAttribute('points', pts([a, b, c, d]));
+      o.face.style.display = '';
+      corners.push(a, b, c, d);
+      darkest = Math.min(darkest, g - amp);
+    });
+    for (; i < drawn.length; i++) drawn[i].face.style.display = 'none';
+    outline.setAttribute('points', pts(hull(corners)));
+    outline.setAttribute('fill', shade(darkest));
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
 </body>
 </html>
